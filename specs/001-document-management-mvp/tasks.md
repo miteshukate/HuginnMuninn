@@ -1,259 +1,227 @@
-# Tasks — Document Management Platform (MVP)
+# Tasks: Document Management Platform (MVP)
 
-**Feature**: `001-document-management-mvp`  
-**Source**: `specs/001-document-management-mvp/spec.md`, `specs/001-document-management-mvp/plan.md`, `specs/001-document-management-mvp/contracts/openapi.md`  
-**Generated**: 2026-04-23
+**Feature**: `001-document-management-mvp`
 
-This task list is **dependency-ordered**, **test-first**, **library-first**, **API-first**, and explicitly covers **storage adapters**, **search/event readiness**, **security (authn/authz)**, **audit logging**, and minimal **UI e2e/smoke flows**.
+**Input**: Design documents in `specs/001-document-management-mvp/` (`plan.md`, `spec.md`, `data-model.md`, `contracts/openapi.md`, `research.md`, `quickstart.md`)
 
----
-
-## Dependency graph (user story completion order)
-
-- **Phase 1 (Setup)** → **Phase 2 (Foundational)** → **US1 (P1)** → **US2 (P1)** → **US3 (P2)** → **US4 (P2)** → **Polish**
-
-Rationale:
-- US1 establishes auth session + folder/doc browse primitives.
-- US2 depends on blob + versioning and contract-tested streaming download.
-- US3 builds on download authorization + content-type handling.
-- US4 builds on folder/document mutation primitives with ETag/conflict rules.
+**Notes**:
+- This list is organized by **user story** (US1..US4) and split into **Cross-cutting**, **Backend**, and **Frontend** so work can be parallelized without losing dependency ordering.
+- Tasks marked **[P]** can usually be done in parallel (different files, no hard dependency).
+- Tests are **not mandated** by the spec, but this plan includes a small set of **contract + integration** tasks where they unlock independent validation and prevent regressions.
 
 ---
 
-## Parallel execution examples (by story)
+## Dependencies & execution order
 
-- **Foundational**: BlobStore adapters, MetadataStore adapters, API contract test harness, and authn middleware can be built in parallel once the module skeleton exists.
-- **US1**: Backend browse endpoints and frontend folder browser page can proceed in parallel once the contract tests + auth/session endpoint exist.
-- **US2**: Blob upload pipeline and UI upload widget can proceed in parallel once multipart contract and storage adapter tests exist.
-- **US3**: Preview backend streaming and UI preview component can proceed in parallel.
-- **US4**: Folder operations and document metadata editor can proceed in parallel.
+- Phase 1 (Setup) → Phase 2 (Foundational) → US1 (P1) → US2 (P1) → US3 (P2) → US4 (P2) → Polish
 
 ---
 
-## Implementation strategy (MVP-first)
+## Parallel execution examples (per story)
 
-- Deliver **US1 end-to-end** first (auth session + browse folders/docs + minimal UI).
-- Add **US2** next (upload + download + audit proof + checksum verification).
-- Add **US3** (preview for a small safe set of content types).
-- Add **US4** (folder CRUD/move + metadata edits + conflict handling).
-- Keep plugins/outbox/event bus minimal but present so later search/indexing can subscribe.
+- **US1**: Backend folder browse endpoints + frontend folder tree/list UI can proceed in parallel once Phase 2 is done.
+- **US2**: Backend multipart upload + blob adapters + frontend upload UI can proceed in parallel.
+- **US3**: Backend preview streaming + frontend viewer/preview UI can proceed in parallel.
+- **US4**: Backend metadata/folder mutation endpoints + frontend metadata editor + search UI can proceed in parallel.
 
 ---
 
-# Phase 1 — Setup (project initialization)
+# Phase 1 — Setup
 
-- [ ] T001 Initialize Go backend module/workspace under `backend/` (go.mod, base folders per plan) in `backend/`
-- [ ] T002 Add baseline backend build/testing tooling (Makefile or scripts) in `backend/Makefile` (or `backend/scripts/`) to run unit/contract/integration test suites
-- [ ] T003 Add baseline configuration loader and env var docs in `backend/internal/app/config/config.go` and `specs/001-document-management-mvp/quickstart.md`
-- [ ] T004 Add minimal HTTP server skeleton + router mountpoint in `backend/cmd/dms-api/main.go`
-- [ ] T005 Add docker-compose for dev dependencies (Postgres, MinIO optional) in `backend/docker-compose.yml`
-- [ ] T006 Add CI entrypoint for `go test ./...` (and integration tag) in `.github/workflows/backend.yml`
+## Cross-cutting
+
+- [ ] T001 Create top-level project folders per plan in `backend/` and `frontend/`
+- [ ] T002 [P] Add root-level `README.md` with local dev overview and links to `specs/001-document-management-mvp/quickstart.md`
+
+## Backend
+
+- [ ] T003 Initialize Go module for API service in `backend/go.mod`
+- [ ] T004 Create API entrypoint and basic buildable server skeleton in `backend/cmd/dms-api/main.go`
+- [ ] T005 [P] Add backend dev tooling (format/lint/test targets) in `backend/Makefile`
+
+## Frontend
+
+- [ ] T006 Initialize Vite React + TypeScript app in `frontend/` (Vite config + package scripts)
+- [ ] T007 [P] Add frontend formatting/linting baseline (ESLint + Prettier) in `frontend/eslint.config.*` and `frontend/.prettierrc*`
+- [ ] T008 Add TailwindCSS + PostCSS config and wire into Vite in `frontend/tailwind.config.*`, `frontend/postcss.config.*`, `frontend/src/index.css`
+- [ ] T009 Create frontend env config wiring for API base URL in `frontend/.env.example` and `frontend/src/config/env.ts`
+
+---
 
 # Phase 2 — Foundational (blocking prerequisites)
 
-## Contract test harness (API-first)
+## Cross-cutting
 
-- [ ] T007 Write contract tests for JSON envelope + error envelope shape in `backend/tests/contract/envelope_test.go`
-- [ ] T008 Write contract tests for correlation ID behavior (echo + header always present) in `backend/tests/contract/correlation_id_test.go`
-- [ ] T009 Write contract tests for pagination `meta` shape on list endpoints in `backend/tests/contract/pagination_test.go`
-- [ ] T010 Write contract tests for auth-required behavior (401 + `AUTH_REQUIRED`) across all protected endpoints in `backend/tests/contract/auth_required_test.go`
-- [ ] T011 Write contract tests for streaming endpoints (no envelope, headers, correlation id) in `backend/tests/contract/streaming_contract_test.go`
+- [ ] T010 Add docker-compose stack for local dependencies (Postgres + OpenSearch + MinIO) in `backend/docker-compose.yml`
+- [ ] T011 Add shared `.env.example` values for backend + frontend in `backend/.env.example` and `frontend/.env.example`
 
-## Core domain contracts (library-first)
+## Backend — API conventions, config, and observability
 
-- [ ] T012 Define domain error types + HTTP mapping table tests in `backend/internal/api/responders/errors_test.go` and `backend/internal/domain/errors/errors.go`
-- [ ] T013 Define `Principal` + context helpers + tests in `backend/internal/domain/authz/principal_test.go` and `backend/internal/domain/authz/principal.go`
-- [ ] T014 Define `Authorizer` interface + default-deny policy stub + unit tests in `backend/internal/domain/authz/authorizer_test.go` and `backend/internal/domain/authz/authorizer.go`
-- [ ] T015 Define audit event definitions + redaction tests in `backend/internal/domain/audit/audit_test.go` and `backend/internal/domain/audit/audit.go`
-- [ ] T016 Define domain event types + in-process bus + tests in `backend/internal/domain/events/bus_test.go` and `backend/internal/domain/events/bus.go`
+- [ ] T012 Implement backend config loader (env vars from plan) in `backend/internal/config/config.go`
+- [ ] T013 Implement structured logging + request correlation middleware in `backend/internal/observability/logging.go` and `backend/internal/api/middleware/correlation_id.go`
+- [ ] T014 Implement standard JSON responder envelope + error envelope helpers in `backend/internal/api/responders/envelope.go` and `backend/internal/api/responders/errors.go`
+- [ ] T015 Implement error code mapping table (AUTH_REQUIRED, FORBIDDEN, NOT_FOUND, VALIDATION_ERROR, CONFLICT, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, BACKEND_UNAVAILABLE, INTERNAL_ERROR) in `backend/internal/api/responders/error_codes.go`
+- [ ] T016 Implement request validation helpers (bind + field errors → VALIDATION_ERROR) in `backend/internal/api/responders/validation.go`
 
-## Security middleware + policy enforcement (security-first)
+## Backend — AuthN/AuthZ (incl. dev session convenience)
 
-- [ ] T017 Write authn middleware tests (Bearer parsing, principal injection, 401 on missing/invalid) in `backend/internal/api/middleware/authn_middleware_test.go`
-- [ ] T018 Implement token verifier interface + dev verifier + tests in `backend/internal/security/authn/verifier_test.go` and `backend/internal/security/authn/verifier.go`
-- [ ] T019 Implement authn middleware in `backend/internal/api/middleware/authn_middleware.go`
-- [ ] T020 Write authorization enforcement tests (service-layer default deny; anti-enumeration 404 vs 403 policy) in `backend/internal/domain/authz/policy_test.go`
-- [ ] T021 Implement centralized RBAC policy rules in `backend/internal/domain/authz/policy.go`
+- [ ] T017 Define principal + tenant context plumbing in `backend/internal/domain/authz/principal.go`
+- [ ] T018 Implement Bearer auth middleware with pluggable verifier (JWT verifier + dev verifier) in `backend/internal/api/middleware/authn.go` and `backend/internal/security/authn/verifier.go`
+- [ ] T019 Implement centralized authorizer interface + default-deny RBAC policy skeleton in `backend/internal/domain/authz/authorizer.go` and `backend/internal/domain/authz/policy.go`
+- [ ] T020 Implement dev/demo auth session endpoints (`POST/DELETE /api/v1/auth/session`) behind config flag in `backend/internal/api/v1/auth/handlers.go`
 
-## Storage interfaces + adapter tests (storage-first)
+## Backend — Persistence (Postgres + GORM) + migrations
 
-- [ ] T022 Define `MetadataStore`/repositories interfaces + transaction contract tests in `backend/internal/storage/metadata/interfaces_test.go` and `backend/internal/storage/metadata/interfaces.go`
-- [ ] T023 Define `AuditStore` interface + append-only contract tests in `backend/internal/storage/auditstore/interfaces_test.go` and `backend/internal/storage/auditstore/interfaces.go`
-- [ ] T024 Define `BlobStore` interface + error contract tests (not found, unavailable, checksum mismatch) in `backend/internal/storage/blob/interface_test.go` and `backend/internal/storage/blob/interface.go`
-- [ ] T025 [P] Write LocalFS blob adapter tests (atomic write, checksum/size, tenant-scoped paths) in `backend/internal/storage/blob/localfs/localfs_test.go`
-- [ ] T026 [P] Implement LocalFS blob adapter in `backend/internal/storage/blob/localfs/localfs.go`
-- [ ] T027 [P] Write S3-compatible blob adapter tests (request formation, multipart threshold) in `backend/internal/storage/blob/s3/s3_test.go`
-- [ ] T028 [P] Implement S3-compatible blob adapter in `backend/internal/storage/blob/s3/s3.go`
+- [ ] T021 Add Postgres connection + GORM initialization with tenant-safe defaults in `backend/internal/storage/postgres/db.go`
+- [ ] T022 Add migrations framework and initial migration files in `backend/migrations/0001_init.sql` (folders/documents/document_versions/document_properties/audit_events/domain_events)
+- [ ] T023 Implement GORM models matching `data-model.md` (Folder/Document/DocumentVersion/DocumentProperty/AuditEvent/DomainEvent) in `backend/internal/storage/postgres/models/*.go`
 
-## Database schema + adapters (library-first)
+## Backend — Persistence tests (fast unit/integration)
 
-- [ ] T029 Write migration tests (apply/rollback sanity) in `backend/tests/integration/migrations_test.go`
-- [ ] T030 Implement initial SQL migrations for tenants/folders/documents/versions/properties/audit/outbox in `backend/migrations/0001_init.up.sql` and `backend/migrations/0001_init.down.sql`
-- [ ] T031 Add `sqlc` configuration + generated query package skeleton in `backend/sqlc.yaml` and `backend/internal/storage/metadata/postgres/sqlc/`
-- [ ] T032 Write Postgres metadata adapter tests (CRUD + tenant scoping) using test DB in `backend/internal/storage/metadata/postgres/metadata_store_test.go`
-- [ ] T033 Implement Postgres metadata store adapter in `backend/internal/storage/metadata/postgres/metadata_store.go`
-- [ ] T034 Write Postgres audit store adapter tests (append-only + query filters) in `backend/internal/storage/auditstore/postgres/audit_store_test.go`
-- [ ] T035 Implement Postgres audit store adapter in `backend/internal/storage/auditstore/postgres/audit_store.go`
+- [ ] T023a [P] Add repository tests for tenant-scoped queries (folders/documents/properties) using a test Postgres DB in `backend/internal/storage/postgres/repo/*_test.go`
 
-## API app wiring + health (API-first)
+## Backend — Core abstractions (repos, blob, outbox, search)
 
-- [ ] T036 Write health endpoint contract tests (db/blob health mapping to `BACKEND_UNAVAILABLE`) in `backend/tests/contract/health_contract_test.go`
-- [ ] T037 Implement `/api/v1/health` handler and wiring in `backend/internal/api/v1/health.go` and `backend/internal/api/router.go`
-- [ ] T038 Implement HTTP middleware chain (correlation, recovery, structured access logs) in `backend/internal/api/middleware/` and `backend/internal/api/router.go`
+- [ ] T024 Define repository interfaces for folders/documents/versions/properties/audit/outbox in `backend/internal/domain/repo/interfaces.go`
+- [ ] T025 Implement Postgres repository implementations (tenant-scoped queries) in `backend/internal/storage/postgres/repo/*.go`
+- [ ] T026 Define BlobStore interface + BlobInfo (checksum/size/content-type/etag-ish) in `backend/internal/storage/blob/blobstore.go`
+- [ ] T027 [P] Implement Disk BlobStore adapter with atomic write + checksum in `backend/internal/storage/blob/disk/store.go`
+- [ ] T028 [P] Implement MinIO BlobStore adapter (S3-compatible) in `backend/internal/storage/blob/minio/store.go`
+- [ ] T029 Implement outbox enqueue + worker skeleton (poll, lock, retry) in `backend/internal/storage/outbox/worker.go`
+- [ ] T030 Define OpenSearch client wrapper + indexer interface (metadata-only) in `backend/internal/search/opensearch/client.go` and `backend/internal/search/opensearch/indexer.go`
 
----
+## Backend — Search integration tests
 
-# Phase 3 — User Story 1 (P1): Sign in and browse documents
+- [ ] T030a Add integration test: upload/update metadata → outbox worker indexes → search endpoint returns hydrated docs in `backend/tests/integration/search_indexing_test.go`
 
-**Goal**: User can sign in, browse folder tree, and view paginated document lists without leaking unauthorized info.
+## Backend — Contract/integration tests (minimal but high value)
 
-**Independent test criteria**:
-- Using a seeded tenant/folder/doc set, a user with access can: get root, list children, fetch document details.
-- A user without access gets policy-correct 401/404/403 with no data leakage.
-- UI can sign in and render folder tree + document list.
+- [ ] T031 [P] Add contract tests for JSON envelopes + error codes + correlation header in `backend/tests/contract/envelope_test.go`
+- [ ] T032 [P] Add contract tests for streaming endpoints behavior (no envelope on success; envelope only before streaming begins) in `backend/tests/contract/streaming_test.go`
+- [ ] T033 [P] Add contract tests for `GET /folders/{id}/children` pagination documents-only semantics in `backend/tests/contract/folder_children_pagination_test.go`
+- [ ] T034 [P] Add contract tests for ETag + If-Match conflict rules on `PATCH /documents/{id}` in `backend/tests/contract/etag_if_match_test.go`
+- [ ] T035 Add integration test harness with docker-compose deps (db/minio/opensearch) in `backend/tests/integration/harness_test.go`
 
-## Backend (tests first)
+## Frontend — app shell + API client foundation
 
-- [ ] T039 [US1] Write auth session endpoint contract tests in `backend/tests/contract/auth_session_contract_test.go`
-- [ ] T040 [US1] Implement `POST /api/v1/auth/session` + `DELETE /api/v1/auth/session` handlers in `backend/internal/api/v1/auth.go`
-- [ ] T041 [US1] Write folder read/list contract tests (`/folders/root`, `/folders/{id}`, `/children`) in `backend/tests/contract/folders_contract_test.go`
-- [ ] T042 [US1] Write storage adapter tests for folder listing + pagination in `backend/internal/storage/metadata/postgres/folders_repo_test.go`
-- [ ] T043 [US1] Implement folder repositories (sqlc queries + repo methods) in `backend/internal/storage/metadata/postgres/folders_repo.go` and `backend/internal/storage/metadata/postgres/sqlc/queries.sql`
-- [ ] T044 [US1] Write `folders.Service` authorization + invariants unit tests in `backend/internal/domain/folders/service_test.go`
-- [ ] T045 [US1] Implement `folders.Service` (get root/get/list children) in `backend/internal/domain/folders/service.go`
-- [ ] T046 [US1] Write document list/read contract tests (`GET /documents/{id}`, embedded latest version summary) in `backend/tests/contract/documents_read_contract_test.go`
-- [ ] T047 [US1] Write storage adapter tests for document list/read and tenant scoping in `backend/internal/storage/metadata/postgres/documents_repo_test.go`
-- [ ] T048 [US1] Implement document read/list repositories in `backend/internal/storage/metadata/postgres/documents_repo.go` and `backend/internal/storage/metadata/postgres/sqlc/queries.sql`
-- [ ] T049 [US1] Write `documents.Service` read-path unit tests (authz, not-found/forbidden behavior) in `backend/internal/domain/documents/service_read_test.go`
-- [ ] T050 [US1] Implement `documents.Service` read paths in `backend/internal/domain/documents/service_read.go`
-- [ ] T051 [US1] Implement folder/document HTTP handlers for read/browse endpoints in `backend/internal/api/v1/folders.go` and `backend/internal/api/v1/documents.go`
-
-## Security + audit (tests first)
-
-- [ ] T052 [US1] Write audit tests for denied access decision events (`access.denied`) in `backend/internal/domain/audit/publisher_test.go`
-- [ ] T053 [US1] Implement audit publisher (writes to AuditStore with correlation/principal context) in `backend/internal/domain/audit/publisher.go`
-- [ ] T054 [US1] Add middleware/unit tests to ensure every request produces correlation ID and safe access log fields (no secrets) in `backend/internal/api/middleware/logging_middleware_test.go`
-
-## Frontend (minimal, smoke + e2e)
-
-- [ ] T055 [P] US1: Create frontend app skeleton + routing (SignIn, Browser, DocumentDetail) in `frontend/app/` (framework per repo conventions)
-- [ ] T056 [P] US1: Implement typed API client (envelope + error mapping + correlation header) in `frontend/app/api/client.ts`
-- [ ] T057 [US1] Implement sign-in/sign-out UI flow in `frontend/app/routes/signin.tsx` and `frontend/app/auth/session.ts`
-- [ ] T058 [US1] Implement folder browser page (tree + breadcrumbs + doc table) in `frontend/app/routes/browser.tsx`
-- [ ] T059 [US1] Add minimal frontend smoke/e2e test: sign in → browse root → open folder in `frontend/tests/e2e/us1_browse.spec.ts`
+- [ ] T036 Create frontend app shell layout + routing (react-router) in `frontend/src/app/App.tsx` and `frontend/src/routes/routes.tsx`
+- [ ] T037 Implement frontend API client wrapper (base URL, auth header injection, error mapping to user-safe messages) in `frontend/src/api/client.ts`
+- [ ] T038 Implement auth state holder + dev sign-in UI (using `/auth/session` in dev) in `frontend/src/auth/auth.ts` and `frontend/src/routes/SignInPage.tsx`
+- [ ] T039 Build shared UI primitives (button/input/modal/toast/loading skeleton) in `frontend/src/components/ui/*`
 
 ---
 
-# Phase 4 — User Story 2 (P1): Upload and download documents
+# Phase 3 — User Story 1: Sign in and browse documents (Priority: P1) 🎯 MVP
 
-**Goal**: User uploads a document into a folder, sees it listed, and can download it with identical bytes; actions are audit-logged.
+**Goal**: User signs in and browses folder hierarchy and sees a paginated list of documents with key metadata.
 
-**Independent test criteria**:
-- Upload returns Document with version 1.
-- Download returns same checksum/size as uploaded.
-- Audit contains `document.uploaded` and `document.downloaded` (and failure events when denied).
+**Independent test**: With a seeded tenant root + sample folders/docs, user can navigate folders and see children; unauthorized folder access doesn’t disclose existence.
 
-## Backend (tests first)
+## Backend (US1)
 
-- [ ] T060 [US2] Write contract tests for `POST /documents` multipart upload (validation, media type, idempotency key) in `backend/tests/contract/documents_upload_contract_test.go`
-- [ ] T061 [US2] Write storage adapter tests for create document + version transaction semantics in `backend/internal/storage/metadata/postgres/tx_create_document_test.go`
-- [ ] T062 [US2] Implement SQL + repo transaction to create document + version(1) + properties in `backend/internal/storage/metadata/postgres/tx_create_document.go`
-- [ ] T063 [US2] Write `documents.Service` upload unit tests (authz, validation, blob put, checksum) in `backend/internal/domain/documents/service_upload_test.go`
-- [ ] T064 [US2] Implement `documents.Service` upload (blob first or staged, then metadata tx; failure cleanup) in `backend/internal/domain/documents/service_upload.go`
-- [ ] T065 [US2] Write contract tests for `GET .../download` streaming (headers, authz, audit) in `backend/tests/contract/documents_download_contract_test.go`
-- [ ] T066 [US2] Write `documents.Service` download unit tests (authz, blob get, range optional) in `backend/internal/domain/documents/service_download_test.go`
-- [ ] T067 [US2] Implement `documents.Service` download in `backend/internal/domain/documents/service_download.go`
-- [ ] T068 [US2] Implement HTTP handlers for upload + download in `backend/internal/api/v1/documents_upload_download.go`
+- [ ] T040 [US1] Implement folder domain service (root, get by id, children listing) with authz checks in `backend/internal/domain/folders/service.go`
+- [ ] T041 [US1] Implement document read/list service (by folder) with tenant scoping + authz in `backend/internal/domain/documents/service_read.go`
+- [ ] T042 [US1] Implement `GET /api/v1/folders/root` handler in `backend/internal/api/v1/folders/handlers.go`
+- [ ] T043 [US1] Implement `GET /api/v1/folders/{folderId}` handler in `backend/internal/api/v1/folders/handlers.go`
+- [ ] T044 [US1] Implement `GET /api/v1/folders/{folderId}/children` handler with documents-only pagination + independent sorting for folders/documents in `backend/internal/api/v1/folders/handlers.go`
+- [ ] T045 [US1] Implement `GET /api/v1/documents/{documentId}` handler in `backend/internal/api/v1/documents/handlers_read.go`
+- [ ] T046 [US1] Add anti-enumeration behavior (policy-controlled 404 vs 403 for forbidden reads) in `backend/internal/api/responders/errors.go`
 
-## Audit + authorization (tests first)
+## Frontend (US1)
 
-- [ ] T069 [US2] Write audit pipeline tests for upload/download success and failure outcomes in `backend/internal/domain/audit/audit_events_test.go`
-- [ ] T070 [US2] Implement audit event emission for upload/download (including pre-stream audit record) in `backend/internal/domain/documents/audit_hooks.go`
-- [ ] T071 [US2] Write authz tests for upload/download permissions and anti-enumeration behavior in `backend/internal/domain/authz/documents_policy_test.go`
-
-## Storage adapter integration tests
-
-- [ ] T072 [US2] Write integration test: upload → list → download checksum equality (Postgres + LocalFS) in `backend/tests/integration/us2_upload_download_localfs_test.go`
-- [ ] T073 [P] US2: Write integration test: upload → download via S3 adapter (MinIO) in `backend/tests/integration/us2_upload_download_s3_test.go`
-
-## Frontend (minimal)
-
-- [ ] T074 [US2] Implement upload UI component with progress + error mapping in `frontend/app/components/UploadPanel.tsx`
-- [ ] T075 [US2] Implement download action (link/button) in `frontend/app/components/DocumentTable.tsx`
-- [ ] T076 [US2] Add minimal e2e smoke: upload file → appears in list → download and verify size (fixture) in `frontend/tests/e2e/us2_upload_download.spec.ts`
+- [ ] T047 [US1] Implement authenticated app route guard + redirect to sign-in in `frontend/src/auth/RequireAuth.tsx`
+- [ ] T048 [US1] Implement folder tree + breadcrumb navigation components in `frontend/src/components/folders/FolderTree.tsx` and `frontend/src/components/folders/Breadcrumbs.tsx`
+- [ ] T049 [US1] Implement folder page fetching `GET /folders/{id}/children` and rendering folders + paginated documents table in `frontend/src/routes/FolderPage.tsx`
+- [ ] T050 [US1] Implement document row UI (title/filename/size/content-type/uploaded/updated) in `frontend/src/components/documents/DocumentTable.tsx`
+- [ ] T051 [US1] Implement document detail page skeleton fetching `GET /documents/{id}` in `frontend/src/routes/DocumentDetailPage.tsx`
 
 ---
 
-# Phase 5 — User Story 3 (P2): View documents in the browser
+# Phase 4 — User Story 2: Upload and download documents (Priority: P1)
 
-**Goal**: User can preview supported file types safely; unsupported types fall back to download.
+**Goal**: User uploads file into a folder and can later download the exact bytes.
 
-**Independent test criteria**:
-- Backend preview endpoint enforces same authz as download.
-- For supported types, response is streamable and UI renders.
-- For unsupported types, API returns `UNSUPPORTED_MEDIA_TYPE` and UI shows download-only.
+**Independent test**: Upload a file (50MB OK), see it listed, download it, compare checksum/size.
 
-## Backend (tests first)
+## Backend (US2)
 
-- [ ] T077 [US3] Write contract tests for preview endpoint behavior (supported/unsupported types) in `backend/tests/contract/documents_preview_contract_test.go`
-- [ ] T078 [US3] Write unit tests for preview policy + content-type allowlist in `backend/internal/domain/documents/preview_test.go`
-- [ ] T079 [US3] Implement preview resolver/allowlist in `backend/internal/domain/documents/preview.go`
-- [ ] T080 [US3] Implement preview HTTP handler streaming bytes and setting safe headers in `backend/internal/api/v1/documents_preview.go`
+- [ ] T052 [US2] Implement document create/upload service (create Document + Version(1), blob Put, checksum, audit, outbox event) in `backend/internal/domain/documents/service_upload.go`
+- [ ] T053 [US2] Implement multipart parsing + validation (title required, file required, size limits) in `backend/internal/api/v1/documents/handlers_upload.go`
+- [ ] T054 [US2] Implement `POST /api/v1/documents` endpoint and return Document with etag in `backend/internal/api/v1/documents/handlers_upload.go`
+- [ ] T055 [US2] Implement `POST /api/v1/documents/{documentId}/versions` (new revision) in `backend/internal/api/v1/documents/handlers_versions.go`
+- [ ] T056 [US2] Implement streaming download endpoint `GET /api/v1/documents/{documentId}/versions/{versionId}/download` with correct headers (and ensure JSON error only before streaming begins) in `backend/internal/api/v1/documents/handlers_stream.go`
+- [ ] T057 [US2] Implement audit emission for upload/download and access denied in `backend/internal/domain/audit/service.go`
+- [ ] T058 [US2] Ensure outbox events are written for document.created + document.version_uploaded in `backend/internal/domain/events/types.go` and `backend/internal/storage/outbox/repo.go`
+
+## Frontend (US2)
+
+- [ ] T059 [US2] Implement upload UI (select files, title, tags/properties minimal, per-file progress) in `frontend/src/components/documents/UploadPanel.tsx`
+- [ ] T060 [US2] Wire upload API call to `POST /documents` (multipart) with progress callbacks in `frontend/src/api/documents.ts`
+- [ ] T061 [US2] Implement download button in document detail page calling `GET .../download` and saving file in `frontend/src/components/documents/DownloadButton.tsx`
+- [ ] T062 [US2] Refresh folder list after upload success (invalidate queries/state) in `frontend/src/routes/FolderPage.tsx`
+
+---
+
+# Phase 5 — User Story 3: View documents in the browser (Priority: P2)
+
+**Goal**: User previews a supported document safely in-browser (PDF/images), others fall back to download.
+
+**Independent test**: Upload a PDF/image; open document detail; preview renders; unsupported type shows download-only.
+
+## Backend (US3)
+
+- [ ] T063 [US3] Define preview allowlist + content-type rules in `backend/internal/domain/documents/preview.go`
+- [ ] T064 [US3] Implement `GET /api/v1/documents/{documentId}/versions/{versionId}/preview` streaming endpoint (authz + allowlist) in `backend/internal/api/v1/documents/handlers_stream.go`
+- [ ] T065 [US3] Add `UNSUPPORTED_MEDIA_TYPE` behavior for preview when not allowed in `backend/internal/api/responders/errors.go`
+
+## Frontend (US3)
+
+- [ ] T066 [US3] Implement document preview panel (iframe/pdf + image renderer) with fallback messaging in `frontend/src/components/documents/PreviewPanel.tsx`
+- [ ] T067 [US3] Add "Preview" tab/action to document detail page and wire to `/preview` endpoint in `frontend/src/routes/DocumentDetailPage.tsx`
+
+---
+
+# Phase 6 — User Story 4: Manage metadata and folders + search UI (Priority: P2)
+
+**Goal**: User can manage folders, edit metadata with optimistic concurrency, and perform metadata search (MVP readiness includes indexing pipeline + search endpoint).
+
+**Independent test**: Create/rename/move folder, edit doc metadata with If-Match conflict handling, run a metadata search query that returns expected docs.
+
+## Backend (US4)
+
+- [ ] T068 [US4] Implement folder mutation service (create/rename/move/delete-empty) incl. cycle prevention in `backend/internal/domain/folders/service_mutation.go`
+- [ ] T069 [US4] Implement folder mutation endpoints (`POST /folders`, `PATCH /folders/{id}`, `POST /folders/{id}:move`, `DELETE /folders/{id}`) in `backend/internal/api/v1/folders/handlers_mutation.go`
+- [ ] T070 [US4] Implement document metadata update service that updates `etag` on change and enforces If-Match when provided in `backend/internal/domain/documents/service_metadata.go`
+- [ ] T071 [US4] Implement `PATCH /api/v1/documents/{documentId}` endpoint (If-Match → 409 CONFLICT on mismatch; LWW if absent) in `backend/internal/api/v1/documents/handlers_metadata.go`
+- [ ] T072 [US4] Implement `GET /api/v1/documents/{documentId}/versions` endpoint (paginated) in `backend/internal/api/v1/documents/handlers_versions.go`
+- [ ] T073 [US4] Implement outbox worker → OpenSearch indexer for metadata events (best-effort, retries, tenant filter) in `backend/internal/storage/outbox/worker.go` and `backend/internal/search/opensearch/indexer.go`
+- [ ] T074 [US4] Implement metadata search endpoint querying OpenSearch then hydrating from Postgres (`GET /api/v1/search/documents?q=...&folderId?&tags?&page&pageSize`) in `backend/internal/api/v1/search/handlers.go`
+
+  - Note: Endpoint path MUST align with `contracts/openapi.md` once added there; if keeping it internal for MVP, document it in `spec.md` and `openapi.md`.
+
+## Frontend (US4)
+
+- [ ] T075 [US4] Implement folder create/rename/move UI actions and wire to backend endpoints in `frontend/src/components/folders/FolderActions.tsx`
+- [ ] T076 [US4] Implement document metadata editor (title/tags/properties) with If-Match header handling and conflict UX in `frontend/src/components/documents/MetadataEditor.tsx`
+- [ ] T077 [US4] Wire document metadata update calls (`PATCH /documents/{id}` with If-Match) in `frontend/src/api/documents.ts`
+- [ ] T078 [US4] Implement search UI (query input + filters + results list) and wire to `GET /search/documents` in `frontend/src/routes/SearchPage.tsx` and `frontend/src/api/search.ts`
+
+---
+
+# Final Phase — Polish & cross-cutting concerns
+
+## Cross-cutting
+
+- [ ] T079 [P] Update `specs/001-document-management-mvp/quickstart.md` with exact run steps and environment variables once implementation lands
+- [ ] T080 [P] Add security hardening checklist notes (no secrets in logs, safe error messages) in `backend/internal/observability/logging.go`
+- [ ] T081 Add end-to-end smoke script (happy path: sign-in → browse → upload → download → preview → metadata update → search) in `specs/001-document-management-mvp/checklists/requirements.md`
+
+## Backend
+
+- [ ] T082 Add `/api/v1/health` endpoint including db/blob/opensearch dependency status in `backend/internal/api/v1/health/handlers.go`
+- [ ] T083 Add backend graceful shutdown + timeouts (streaming-safe) in `backend/internal/app/server.go`
 
 ## Frontend
 
-- [ ] T081 [US3] Implement preview panel with safe embedding (e.g., PDF/image) and fallback in `frontend/app/components/PreviewPanel.tsx`
-- [ ] T082 [US3] Add e2e smoke: upload previewable file → open detail → preview renders in `frontend/tests/e2e/us3_preview.spec.ts`
-
----
-
-# Phase 6 — User Story 4 (P2): Manage metadata and folders
-
-**Goal**: User can create/move/rename/delete-empty folders; edit metadata; move documents; conflicts are handled.
-
-**Independent test criteria**:
-- Folder create/rename/move/delete-empty works and prevents cycles.
-- Document metadata edits persist and reflect in list/detail.
-- Audit events emitted for mutations.
-
-## Backend (tests first)
-
-- [ ] T083 [US4] Write contract tests for folder mutations (POST/PATCH/move/DELETE) in `backend/tests/contract/folders_mutation_contract_test.go`
-- [ ] T084 [US4] Write unit tests for folder cycle prevention and name conflicts in `backend/internal/domain/folders/mutations_test.go`
-- [ ] T085 [US4] Implement folder mutation methods in `backend/internal/domain/folders/mutations.go`
-- [ ] T086 [US4] Implement folder mutation handlers in `backend/internal/api/v1/folders_mutations.go`
-
-- [ ] T087 [US4] Write contract tests for document metadata update + ETag conflict (`If-Match`) in `backend/tests/contract/documents_patch_contract_test.go`
-- [ ] T088 [US4] Write storage adapter tests for document properties upsert + etag update in `backend/internal/storage/metadata/postgres/documents_properties_test.go`
-- [ ] T089 [US4] Implement document metadata update transaction + ETag logic in `backend/internal/storage/metadata/postgres/tx_update_document_metadata.go`
-- [ ] T090 [US4] Write unit tests for documents metadata update service (authz, validation, events) in `backend/internal/domain/documents/service_metadata_test.go`
-- [ ] T091 [US4] Implement documents metadata update service + domain event emission in `backend/internal/domain/documents/service_metadata.go`
-- [ ] T092 [US4] Implement HTTP handler for PATCH document in `backend/internal/api/v1/documents_patch.go`
-
-- [ ] T093 [US4] Write contract tests for document move between folders in `backend/tests/contract/documents_move_contract_test.go`
-- [ ] T094 [US4] Implement document move (service + repo) in `backend/internal/domain/documents/service_move.go` and `backend/internal/storage/metadata/postgres/tx_move_document.go`
-
-## Audit + authorization (tests first)
-
-- [ ] T095 [US4] Write audit tests for folder/document mutation event types + redaction of properties in `backend/internal/domain/audit/redaction_rules_test.go`
-- [ ] T096 [US4] Implement audit emission for folder/document mutations in `backend/internal/domain/folders/audit_hooks.go` and `backend/internal/domain/documents/audit_hooks.go`
-- [ ] T097 [US4] Write authz policy tests for manage-metadata/manage-folders actions in `backend/internal/domain/authz/folders_policy_test.go`
-
-## Frontend
-
-- [ ] T098 [US4] Implement folder management UI actions (create/rename/move/delete-empty) in `frontend/app/components/FolderTree.tsx`
-- [ ] T099 [US4] Implement metadata editor (title/tags/properties) in `frontend/app/components/MetadataEditor.tsx`
-- [ ] T100 [US4] Add e2e smoke: create folder → upload doc → edit title/tags → verify list updates in `frontend/tests/e2e/us4_manage_metadata_folders.spec.ts`
-
----
-
-# Final Phase — Polish & Cross-Cutting Concerns
-
-- [ ] T101 Add search-first event subscriber stub + tests (records events for future indexing) in `backend/internal/domain/plugins/indexing_stub_test.go` and `backend/internal/domain/plugins/indexing_stub.go`
-- [ ] T102 Add outbox persistence/dispatcher (optional) with adapter tests in `backend/internal/storage/outbox/` and `backend/internal/domain/events/outbox_publisher_test.go`
-- [ ] T103 Add rate limiting middleware + contract tests (`RATE_LIMITED`) in `backend/internal/api/middleware/ratelimit.go` and `backend/tests/contract/ratelimit_contract_test.go`
-- [ ] T104 Add request size limits for upload + contract tests (`PAYLOAD_TOO_LARGE`) in `backend/internal/api/middleware/limits.go` and `backend/tests/contract/upload_limits_contract_test.go`
-- [ ] T105 Add security regression tests: no resource enumeration leaks in error body and timing sanity in `backend/tests/contract/anti_enumeration_test.go`
-- [ ] T106 Add audit query endpoint (`GET /audit/events`) + contract/integration tests in `backend/internal/api/v1/audit.go` and `backend/tests/contract/audit_contract_test.go`
-- [ ] T107 Add minimal end-to-end dev runner docs + seed data helper in `backend/cmd/dms-seed/main.go` and `specs/001-document-management-mvp/quickstart.md`
-- [ ] T108 Ensure quality gates: `go test ./...`, `go test ./... -tags=integration`, and frontend unit/e2e smoke scripts in `backend/Makefile` and `frontend/package.json`
+- [ ] T084 Add global error boundary + friendly error pages (401/403/404/503) in `frontend/src/app/ErrorBoundary.tsx`
+- [ ] T085 [P] Add basic accessibility pass on core pages (keyboard nav + focus states) in `frontend/src/index.css` and relevant components

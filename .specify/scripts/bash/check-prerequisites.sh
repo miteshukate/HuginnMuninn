@@ -75,8 +75,17 @@ EOF
 done
 
 # Source common functions
-SCRIPT_DIR="$(CDPATH="" cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/common.sh"
+# NOTE: This script may be invoked via `zsh script.sh` in some environments.
+# In that case, BASH_SOURCE can be empty; fall back to zsh's %x or $0.
+_SCRIPT_PATH="${BASH_SOURCE[0]:-"${(%):-%x}"}"
+if [[ -z "${_SCRIPT_PATH}" || "${_SCRIPT_PATH}" == "-" ]]; then
+    _SCRIPT_PATH="$0"
+fi
+SCRIPT_DIR="$(cd -- "$(dirname -- "${_SCRIPT_PATH}")" && pwd)"
+unset _SCRIPT_PATH
+
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/common.sh"
 
 # Get feature paths and validate branch
 _paths_output=$(get_feature_paths) || { echo "ERROR: Failed to resolve feature paths" >&2; exit 1; }
