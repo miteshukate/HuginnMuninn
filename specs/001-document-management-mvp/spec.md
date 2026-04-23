@@ -173,7 +173,7 @@ A user creates folders, moves documents, and edits document metadata to keep the
 - **Tenant**: `{ id, name }`
 - **User**: `{ id, displayName, email?, roles[] }`
 - **Folder**: `{ id, tenantId, parentId|null, name, path?, createdAt, updatedAt }`
-- **Document**: `{ id, tenantId, folderId, title, filename, contentType, sizeBytes, versionCount, createdAt, updatedAt, tags[], properties{ key: value } }`
+- **Document**: `{ id, tenantId, folderId, title, filename, contentType, sizeBytes, versionCount, createdAt, updatedAt, etag, tags[], properties{ key: value } }`
 - **DocumentVersion**: `{ id, documentId, versionNumber, contentType, sizeBytes, checksum?, createdAt, createdBy }`
 - **AuditEvent**: `{ id, tenantId, timestamp, actor{ id, type }, action, target{ type, id, versionId? }, outcome, correlationId, ipAddress?, userAgent? }`
 
@@ -263,19 +263,41 @@ A user creates folders, moves documents, and edits document metadata to keep the
 - `GET /api/v1/audit/events`
   - Query: `page`, `pageSize`, `from`, `to`, `actorId?`, `action?`, `targetType?`, `targetId?`, `outcome?`
   - Response: paginated `AuditEvent[]`
-+
-+#### Health
-+
-+- `GET /api/v1/health`
-+  - Purpose: report service and dependency status.
-+  - Response: `{ status: "ok"|"degraded", dependencies: { db: "ok"|"down", blob: "ok"|"down" } }`
-+  - Errors: `BACKEND_UNAVAILABLE` (503) if critical dependencies are unavailable.
+
+#### Search (metadata)
+
+> Search is **metadata-only** in MVP. The search index is eventually consistent; the metadata store remains the source of truth.
+
+- `GET /api/v1/search/documents`
+  - Purpose: query documents by metadata fields (e.g., title, description, tags, custom properties) with optional folder scoping.
+  - Query:
+    - `q` (optional string): free-text query over searchable metadata fields.
+    - `folderId` (optional string): restrict results to documents within a folder.
+      - Folder scoping is **non-recursive** in MVP unless a future `includeDescendants=true` is added.
+    - `tags` (optional, repeatable): restrict to documents containing **all** provided tags.
+    - `page`, `pageSize`
+    - `sort` (optional): `relevance` (default when `q` is present) or `updatedAt` or `title`.
+  - Response (JSON envelope):
+    - `data`: `Document[]`
+    - `meta`: `{ page, pageSize, total, sort }`
+  - Security:
+    - MUST be tenant-filtered.
+    - MUST only return documents the caller is authorized to read.
+  - Consistency:
+    - Results MAY be stale relative to recent writes; returned documents MUST be hydrated from the source-of-truth metadata store by ID before returning.
+
+#### Health
+
+- `GET /api/v1/health`
+  - Purpose: report service and dependency status.
+  - Response: `{ status: "ok"|"degraded", dependencies: { db: "ok"|"down", blob: "ok"|"down" } }`
+  - Errors: `BACKEND_UNAVAILABLE` (503) if critical dependencies are unavailable.
 
 ### Key Entities *(include if feature involves data)*
 
 - **Tenant**: Top-level isolation boundary. All folders/documents/audit events belong to exactly one tenant.
 - **Folder**: Represents a hierarchical directory node. Key attributes: `id`, `parentId`, `name`, timestamps.
-- **Document**: Represents a logical document and its metadata. Key attributes: `id`, `folderId`, `title`, `filename`, `tags`, `properties`, timestamps.
+- **Document**: Represents a logical document and its metadata. Key attributes: `id`, `folderId`, `title`, `filename`, `etag`, `tags`, `properties`, timestamps.
 - **Document Version**: Represents an immutable revision of document content. Key attributes: `id`, `versionNumber`, `contentType`, `sizeBytes`, creation info.
 - **Audit Event**: Immutable record of a security-relevant action. Key attributes: actor, action, target, outcome, timestamps, correlation.
 - **Plugin** (conceptual): An extension that subscribes to events and/or provides new endpoints/UI features, under declared permissions.

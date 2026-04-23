@@ -40,6 +40,9 @@ Documents:
 Audit:
 - `GET /audit/events`
 
+Search:
+- `GET /search/documents`
+
 Health:
 - `GET /health`
 

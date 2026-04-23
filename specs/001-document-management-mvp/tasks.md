@@ -196,8 +196,8 @@
 - [ ] T072 [US4] Implement `GET /api/v1/documents/{documentId}/versions` endpoint (paginated) in `backend/internal/api/v1/documents/handlers_versions.go`
 - [ ] T073 [US4] Implement outbox worker → OpenSearch indexer for metadata events (best-effort, retries, tenant filter) in `backend/internal/storage/outbox/worker.go` and `backend/internal/search/opensearch/indexer.go`
 - [ ] T074 [US4] Implement metadata search endpoint querying OpenSearch then hydrating from Postgres (`GET /api/v1/search/documents?q=...&folderId?&tags?&page&pageSize`) in `backend/internal/api/v1/search/handlers.go`
-
-  - Note: Endpoint path MUST align with `contracts/openapi.md` once added there; if keeping it internal for MVP, document it in `spec.md` and `openapi.md`.
++
++  - Note: Keep query params, pagination meta, and error behavior aligned with `spec.md` and `contracts/openapi.md`.
 
 ## Frontend (US4)
 
