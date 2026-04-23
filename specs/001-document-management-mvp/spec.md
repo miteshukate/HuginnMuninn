@@ -300,6 +300,47 @@ A user creates folders, moves documents, and edits document metadata to keep the
 - Preview support is limited to a small set of common, safe-to-render document types; full document conversion pipelines are out of scope.
 - The system will be deployed in environments where either local storage (dev/test) or object storage (prod) is available.
 
+## Clarifications (to remove ambiguity)
+
+This section records **MVP contract clarifications** so backend and frontend implementations can be consistent without relying on implicit assumptions.
+
+### Search / indexing scope (MVP)
+
+- The MVP MUST emit indexing-related domain events (FR-035).
+- The MVP MUST implement **metadata indexing** as a background process for future search readiness:
+  - Indexed fields are limited to metadata/searchable fields (e.g., title, description, tags, custom properties, filename).
+  - Indexing is **eventually consistent**; the system remains correct if the index is temporarily stale.
+  - Full-text extraction (OCR, document parsing) is out of scope.
+
+> A user-facing “search UI” and advanced querying are optional for MVP; the core requirement is that metadata is indexable and the indexing pipeline is present.
+
+### Folders children listing pagination
+
+- For `GET /api/v1/folders/{folderId}/children`, **pagination applies to documents only** (`page`, `pageSize`).
+- Child folders are returned as a complete list (unpaginated) for MVP.
+- The `sort` parameter applies independently:
+  - folders are sorted by name,
+  - documents are sorted by the requested criteria (default: name).
+
+### Concurrency control (ETag / If-Match)
+
+- `Document` representations MUST include an `etag` (string) representing the current **document metadata revision**.
+- `PATCH /api/v1/documents/{documentId}` supports optimistic concurrency:
+  - If the client sends `If-Match`, the server MUST reject mismatches with `CONFLICT`.
+  - If the client does not send `If-Match`, the server MAY apply last-write-wins for MVP.
+
+### Streaming endpoints: error behavior
+
+- Streaming endpoints (`download`, `preview`) MUST NOT wrap successful binary responses in the JSON envelope.
+- If a request fails **before** streaming begins (authz/validation/not found), the server MUST return the standard JSON error envelope with the appropriate error code.
+- Once streaming begins, the server MUST NOT switch to a JSON error response mid-stream.
+
+### Auth session endpoints (external IdP aware)
+
+- The system relies on external bearer tokens for authentication; the MVP does not implement a full identity provider.
+- `POST /api/v1/auth/session` is permitted as a **dev/demo convenience** (e.g., return an opaque token for local testing) OR as a **token exchange** endpoint if an upstream IdP supports it.
+- Production deployments MAY disable `POST /auth/session` entirely and require externally-issued bearer tokens.
+
 ## Security Model (authorization and roles)
 
 - **Actors**:
@@ -369,11 +410,11 @@ Minimum Blob Store operations (conceptual contract):
 
 ## Out of Scope (explicit)
 
-- Full-text search and indexing implementation (events and searchable fields are in-scope; search engine integration is not).
+- Full-text content extraction (OCR, document parsing) and full-text search.
+- Advanced search UX and complex query features beyond basic metadata querying.
 - Advanced workflow features: approvals, signatures, document lifecycle/retention policies beyond basic soft delete.
 - Complex permission modeling (e.g., ABAC rules, sharing links, external guest users) beyond basic RBAC + folder scoping.
 - Content transformation pipelines (OCR, PDF conversion, thumbnail generation) beyond basic safe preview capabilities.
 - Offline mode, native mobile apps.
 - Cross-tenant sharing.
 - Recursive folder deletion and bulk operations (may be added later as explicit endpoints).
-
